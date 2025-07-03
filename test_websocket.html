@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Chat Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .container {
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .messages {
+            height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin-bottom: 10px;
+            background-color: #f9f9f9;
+        }
+        .message {
+            margin-bottom: 10px;
+            padding: 5px;
+            border-radius: 3px;
+            background-color: white;
+        }
+        input, button {
+            padding: 10px;
+            margin: 5px;
+        }
+        input[type="text"] {
+            width: 300px;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 3px;
+        }
+        .connected {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .disconnected {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <h1>WebSocket Chat Test</h1>
+    
+    <div class="container">
+        <h3>Connection Status</h3>
+        <div id="status" class="status disconnected">Disconnected</div>
+        <button id="connectBtn">Connect</button>
+        <button id="disconnectBtn" disabled>Disconnect</button>
+    </div>
+
+    <div class="container">
+        <h3>Authentication</h3>
+        <input type="text" id="token" placeholder="JWT Token" value="">
+        <button id="setTokenBtn">Set Token</button>
+    </div>
+
+    <div class="container">
+        <h3>Messages</h3>
+        <div id="messages" class="messages"></div>
+        <div>
+            <input type="text" id="receiverUuid" placeholder="Receiver UUID" value="">
+            <input type="text" id="messageText" placeholder="Message text" value="">
+            <button id="sendBtn" disabled>Send Message</button>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let token = '';
+
+        const statusDiv = document.getElementById('status');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+        const tokenInput = document.getElementById('token');
+        const setTokenBtn = document.getElementById('setTokenBtn');
+        const messagesDiv = document.getElementById('messages');
+        const receiverUuidInput = document.getElementById('receiverUuid');
+        const messageTextInput = document.getElementById('messageText');
+        const sendBtn = document.getElementById('sendBtn');
+
+        function updateStatus(connected) {
+            if (connected) {
+                statusDiv.textContent = 'Connected';
+                statusDiv.className = 'status connected';
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+                sendBtn.disabled = false;
+            } else {
+                statusDiv.textContent = 'Disconnected';
+                statusDiv.className = 'status disconnected';
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+                sendBtn.disabled = true;
+            }
+        }
+
+        function addMessage(message) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message';
+            messageDiv.textContent = typeof message === 'string' ? message : JSON.stringify(message, null, 2);
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function connect() {
+            if (!token) {
+                alert('Please set a JWT token first');
+                return;
+            }
+
+            try {
+                ws = new WebSocket('ws://localhost:1234/ws');
+                
+                ws.onopen = function(event) {
+                    updateStatus(true);
+                    addMessage('Connected to WebSocket server');
+                };
+
+                ws.onmessage = function(event) {
+                    try {
+                        const data = JSON.parse(event.data);
+                        addMessage('Received: ' + JSON.stringify(data, null, 2));
+                    } catch (e) {
+                        addMessage('Received: ' + event.data);
+                    }
+                };
+
+                ws.onclose = function(event) {
+                    updateStatus(false);
+                    addMessage('Connection closed');
+                };
+
+                ws.onerror = function(error) {
+                    addMessage('Error: ' + error);
+                };
+
+            } catch (error) {
+                addMessage('Connection error: ' + error);
+            }
+        }
+
+        function disconnect() {
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+
+        function sendMessage() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                alert('Not connected to WebSocket');
+                return;
+            }
+
+            const receiverUuid = receiverUuidInput.value.trim();
+            const text = messageTextInput.value.trim();
+
+            if (!receiverUuid || !text) {
+                alert('Please fill in both receiver UUID and message text');
+                return;
+            }
+
+            const message = {
+                receiver_uuid: receiverUuid,
+                text: text,
+                timestamp: new Date().toISOString()
+            };
+
+            ws.send(JSON.stringify(message));
+            addMessage('Sent: ' + JSON.stringify(message, null, 2));
+            messageTextInput.value = '';
+        }
+
+        // Event listeners
+        connectBtn.addEventListener('click', connect);
+        disconnectBtn.addEventListener('click', disconnect);
+        setTokenBtn.addEventListener('click', () => {
+            token = tokenInput.value.trim();
+            if (token) {
+                addMessage('Token set: ' + token.substring(0, 20) + '...');
+            }
+        });
+        sendBtn.addEventListener('click', sendMessage);
+
+        messageTextInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // Initialize
+        updateStatus(false);
+    </script>
+</body>
+</html>
+
